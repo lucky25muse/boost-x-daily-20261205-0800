@@ -4,8 +4,7 @@
 ![rank](https://make.fun/badge/boost-x-daily-20261205-0800/lucky25muse/boost-x-daily-20261205-0800/rank.svg)
 ![reward](https://make.fun/badge/boost-x-daily-20261205-0800/lucky25muse/boost-x-daily-20261205-0800/reward.svg)
 
-Entry for the make.fun bounty "Boost make.fun's newest posts on X"
-(https://make.fun/bounty/boost-x-daily-20261205-0800).
+Entry for the make.fun bounty [Boost make.fun's newest posts on X](https://make.fun/bounty/boost-x-daily-20261205-0800).
 
 `POSTS.json` names up to 4 posts by @lucky25muse on X, each quoting a
 different @makefunai pool post and carrying its own words, a make.fun
