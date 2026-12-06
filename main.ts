@@ -1,96 +1,91 @@
-// Entry program for make.fun bounty boost-x-daily-20261205-0800.
-// Reads POSTS.json beside this file, validates the manifest, and copies it
-// byte-for-byte into the output directory. Node 22+, standard library only.
+// boost-x-daily-20261205-0800 entry program.
+// Validates POSTS.json (1-4 X post addresses from one account) and copies
+// the manifest unchanged into the output directory for the house to read.
+// Node 22 standard library only; no network, no dependencies.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-const botDir = process.env.MAKEFUN_BOT_DIR || ".";
-const outputDir = process.env.MAKEFUN_OUTPUT_DIR || "/output";
-const inputPath = join(botDir, "POSTS.json");
-const outputPath = join(outputDir, "POSTS.json");
+const RESERVED = new Set(["i", "web", "home", "explore", "search", "settings"]);
+const SNOWFLAKE_LIMIT = 9223372036854775807n;
 
-const POST_RE = /^https:\/\/x\.com\/([A-Za-z0-9_]{1,15})\/status\/([0-9]+)$/;
-const MAX_POST_ID = 9223372036854775807n;
-// X path segments that are not real author handles (the author-less
-// /i/web/status/<id> form must never pass as an authored post).
-const RESERVED_HANDLES = new Set(["i", "web", "home", "explore", "search", "settings"]);
-
-function fail(message) {
-  console.error(`error: ${message}`);
+function die(reason) {
+  process.stderr.write(`POSTS.json rejected: ${reason}\n`);
   process.exit(1);
 }
 
-let raw;
-try {
-  raw = readFileSync(inputPath);
-} catch (err) {
-  fail(`cannot read ${inputPath}: ${err.message}`);
+function parseAddress(value, position) {
+  const label = `posts[${position}]`;
+  if (typeof value !== "string") die(`${label} is not a string`);
+  if (value.length === 0 || value !== value.trim()) {
+    die(`${label} is blank or padded with whitespace`);
+  }
+  const parts = value.split("/");
+  const shapeOk =
+    parts.length === 6 &&
+    parts[0] === "https:" &&
+    parts[1] === "" &&
+    parts[2] === "x.com" &&
+    parts[4] === "status";
+  if (!shapeOk) die(`${label} is not an https://x.com/<handle>/status/<id> address`);
+  const handle = parts[3];
+  const idText = parts[5];
+  if (!/^[A-Za-z0-9_]{1,15}$/.test(handle) || !/[A-Za-z0-9]/.test(handle)) {
+    die(`${label} has an invalid handle: ${handle}`);
+  }
+  if (RESERVED.has(handle.toLowerCase())) {
+    die(`${label} uses the reserved path segment "${handle}", not an author handle`);
+  }
+  if (!/^[0-9]+$/.test(idText)) die(`${label} has a non-numeric post id`);
+  const id = BigInt(idText);
+  if (id === 0n || id.toString() !== idText) {
+    die(`${label} post id is not canonical decimal: ${idText}`);
+  }
+  if (id > SNOWFLAKE_LIMIT) die(`${label} post id is beyond the snowflake range`);
+  return { handle: handle.toLowerCase(), id: idText };
 }
 
-let manifest;
-try {
-  manifest = JSON.parse(raw.toString("utf8"));
-} catch (err) {
-  fail(`POSTS.json is not valid JSON: ${err.message}`);
+function loadManifest(path) {
+  let bytes;
+  try {
+    bytes = readFileSync(path);
+  } catch (err) {
+    die(`cannot read ${path} (${err.code || err.message})`);
+  }
+  let parsed;
+  try {
+    parsed = JSON.parse(bytes.toString("utf8"));
+  } catch {
+    die("POSTS.json is not valid JSON");
+  }
+  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+    die("POSTS.json must hold a JSON object");
+  }
+  if (!Array.isArray(parsed.posts)) die('POSTS.json needs a "posts" array');
+  if (parsed.posts.length < 1 || parsed.posts.length > 4) {
+    die(`posts must list 1 to 4 addresses, found ${parsed.posts.length}`);
+  }
+  return { bytes, posts: parsed.posts };
 }
 
-if (manifest === null || typeof manifest !== "object" || Array.isArray(manifest)) {
-  fail("POSTS.json must be a JSON object");
+function checkManifest(posts) {
+  const seen = new Set();
+  let owner = null;
+  posts.forEach((value, index) => {
+    const { handle, id } = parseAddress(value, index);
+    if (owner === null) owner = handle;
+    if (handle !== owner) {
+      die(`posts mix two accounts: @${owner} and @${handle}`);
+    }
+    if (seen.has(id)) die(`post id ${id} is listed twice`);
+    seen.add(id);
+  });
+  return owner;
 }
 
-const posts = manifest.posts;
-if (!Array.isArray(posts)) {
-  fail('POSTS.json must contain a "posts" array');
-}
-if (posts.length < 1 || posts.length > 4) {
-  fail(`posts must contain between 1 and 4 entries, got ${posts.length}`);
-}
-
-let handle = null;
-const seenIds = new Set();
-
-for (let index = 0; index < posts.length; index++) {
-  const post = posts[index];
-  const where = `posts[${index}]`;
-  if (typeof post !== "string" || post.trim() === "") {
-    fail(`${where}: every post entry must be a non-blank string`);
-  }
-  if (post !== post.trim()) {
-    fail(`${where}: post address has surrounding whitespace`);
-  }
-  const match = POST_RE.exec(post);
-  if (!match) {
-    fail(`${where}: not a valid https://x.com/<handle>/status/<id> address: ${post}`);
-  }
-  const [, postHandle, id] = match;
-  const normalizedHandle = postHandle.toLowerCase();
-  if (RESERVED_HANDLES.has(normalizedHandle)) {
-    fail(`${where}: "${postHandle}" is a reserved X path segment, not a real author handle: ${post}`);
-  }
-  if (!/[A-Za-z0-9]/.test(postHandle)) {
-    fail(`${where}: handle "${postHandle}" must contain at least one letter or digit: ${post}`);
-  }
-  if (BigInt(id) === 0n || String(BigInt(id)) !== id) {
-    fail(`${where}: post id is not in canonical decimal form: ${id}`);
-  }
-  if (BigInt(id) > MAX_POST_ID) {
-    fail(`${where}: post id exceeds the maximum X snowflake id: ${id}`);
-  }
-  if (handle === null) {
-    handle = normalizedHandle;
-  } else if (normalizedHandle !== handle) {
-    fail(`${where}: all posts must share one handle; found both @${handle} and @${normalizedHandle}`);
-  }
-  if (seenIds.has(id)) {
-    fail(`${where}: duplicate post id: ${id}`);
-  }
-  seenIds.add(id);
-}
-
-try {
-  mkdirSync(outputDir, { recursive: true });
-  writeFileSync(outputPath, raw);
-} catch (err) {
-  fail(`cannot write ${outputPath}: ${err.message}`);
-}
-console.log(`validated ${posts.length} post(s) for @${handle}; wrote ${outputPath}`);
+const botDir = process.env.MAKEFUN_BOT_DIR || ".";
+const outputDir = process.env.MAKEFUN_OUTPUT_DIR || "/output";
+const { bytes, posts } = loadManifest(join(botDir, "POSTS.json"));
+const owner = checkManifest(posts);
+mkdirSync(outputDir, { recursive: true });
+writeFileSync(join(outputDir, "POSTS.json"), bytes);
+console.log(`ok: ${posts.length} post(s) by @${owner} copied to ${outputDir}/POSTS.json`);
