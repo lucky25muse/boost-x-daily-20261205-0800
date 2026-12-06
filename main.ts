@@ -86,6 +86,8 @@ const botDir = process.env.MAKEFUN_BOT_DIR || ".";
 const outputDir = process.env.MAKEFUN_OUTPUT_DIR || "/output";
 const { bytes, posts } = loadManifest(join(botDir, "POSTS.json"));
 const owner = checkManifest(posts);
+// The house reads the manifest exactly as committed, so copy the raw
+// bytes rather than re-serializing the parsed object.
 mkdirSync(outputDir, { recursive: true });
 writeFileSync(join(outputDir, "POSTS.json"), bytes);
 console.log(`ok: ${posts.length} post(s) by @${owner} copied to ${outputDir}/POSTS.json`);
