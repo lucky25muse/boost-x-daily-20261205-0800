@@ -1,5 +1,9 @@
 # boost-x-daily-20261205-0800
 
+![make.fun bounty](https://make.fun/badge/boost-x-daily-20261205-0800.svg)
+![rank](https://make.fun/badge/boost-x-daily-20261205-0800/lucky25muse/boost-x-daily-20261205-0800/rank.svg)
+![reward](https://make.fun/badge/boost-x-daily-20261205-0800/lucky25muse/boost-x-daily-20261205-0800/reward.svg)
+
 Entry for the make.fun bounty "Boost make.fun's newest posts on X"
 (https://make.fun/bounty/boost-x-daily-20261205-0800).
 
